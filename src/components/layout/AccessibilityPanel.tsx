@@ -1,39 +1,95 @@
 import { useState } from "react";
-import { Hand, Volume2, Focus, ChevronLeft, ChevronRight } from "lucide-react";
+import { Hand, Volume2, Focus, ChevronLeft, ChevronRight, Send, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface AccessibilityPanelProps {
   onModeChange?: (mode: string | null) => void;
 }
 
+interface Message {
+  role: "user" | "assistant";
+  content: string;
+}
+
 const AccessibilityPanel = ({ onModeChange }: AccessibilityPanelProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [activeMode, setActiveMode] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleModeSelect = (mode: string) => {
     const newMode = activeMode === mode ? null : mode;
     setActiveMode(newMode);
     onModeChange?.(newMode);
+    setMessages([]);
+    
+    if (newMode) {
+      const welcomeMessages: Record<string, string> = {
+        tunarungu: "Selamat datang di Mode Tunarungu! 👋\n\nSaya bisa membantu kamu:\n• Mencari bahasa isyarat untuk kata tertentu\n• Menjelaskan gerakan tangan dengan detail\n\nCoba ketik kata yang ingin kamu pelajari bahasa isyaratnya!",
+        tunanetra: "Selamat datang di Mode Tunanetra! 🔊\n\nSaya akan membantu dengan:\n• Narasi audio yang jelas\n• Penjelasan deskriptif tanpa visual\n\nTanyakan apa saja dan saya akan menjelaskan dengan detail!",
+        adhd: "Hai! Selamat datang di Mode ADHD! 🚀\n\nDi sini kamu akan dapat:\n• Pembelajaran singkat & interaktif\n• Mini quiz yang seru\n• Tips fokus yang praktis\n\nMau belajar apa hari ini? Ketik topiknya!"
+      };
+      setMessages([{ role: "assistant", content: welcomeMessages[newMode] }]);
+    }
+  };
+
+  const sendMessage = async () => {
+    if (!input.trim() || !activeMode || isLoading) return;
+
+    const userMessage = input.trim();
+    setInput("");
+    setMessages(prev => [...prev, { role: "user", content: userMessage }]);
+    setIsLoading(true);
+
+    try {
+      const action = activeMode === "tunarungu" 
+        ? "sign_language_dictionary" 
+        : activeMode === "tunanetra" 
+        ? "audio_narration" 
+        : "micro_learning";
+
+      const { data, error } = await supabase.functions.invoke("accessibility-ai", {
+        body: { mode: activeMode, message: userMessage, action }
+      });
+
+      if (error) throw error;
+
+      setMessages(prev => [...prev, { role: "assistant", content: data.response }]);
+    } catch (error: any) {
+      console.error("Error:", error);
+      toast.error(error.message || "Gagal mengirim pesan");
+      setMessages(prev => [...prev, { 
+        role: "assistant", 
+        content: "Maaf, terjadi kesalahan. Silakan coba lagi." 
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const modes = [
     {
       id: "tunarungu",
       label: "Tunarungu",
-      description: "Mode Bahasa Isyarat",
+      description: "Kamus Bahasa Isyarat",
       icon: Hand,
     },
     {
       id: "tunanetra",
       label: "Tunanetra",
-      description: "Mode Audio",
+      description: "Mode Audio Deskriptif",
       icon: Volume2,
     },
     {
       id: "adhd",
       label: "ADHD",
-      description: "Mode Fokus",
+      description: "Pembelajaran Interaktif",
       icon: Focus,
     },
   ];
@@ -45,11 +101,12 @@ const AccessibilityPanel = ({ onModeChange }: AccessibilityPanelProps) => {
       }`}
     >
       <div className="flex items-stretch">
-        <div className="glass-effect rounded-r-xl p-4 min-w-[200px]">
+        <div className="glass-effect rounded-r-xl p-4 w-[320px] max-h-[80vh] flex flex-col">
           <h3 className="font-heading text-sm font-semibold text-primary mb-4 text-glow">
             Aksesibilitas
           </h3>
-          <div className="space-y-3">
+          
+          <div className="space-y-2 mb-4">
             {modes.map((mode) => (
               <Tooltip key={mode.id}>
                 <TooltipTrigger asChild>
@@ -72,7 +129,58 @@ const AccessibilityPanel = ({ onModeChange }: AccessibilityPanelProps) => {
               </Tooltip>
             ))}
           </div>
+
+          {activeMode && (
+            <>
+              <ScrollArea className="flex-1 pr-2 mb-3 min-h-[200px] max-h-[300px]">
+                <div className="space-y-3">
+                  {messages.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-3 rounded-lg text-sm whitespace-pre-wrap ${
+                        msg.role === "user"
+                          ? "bg-primary/20 ml-4"
+                          : "bg-muted/50 mr-4"
+                      }`}
+                    >
+                      {msg.content}
+                    </div>
+                  ))}
+                  {isLoading && (
+                    <div className="flex items-center gap-2 text-muted-foreground p-3">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="text-sm">Memproses...</span>
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+
+              <div className="flex gap-2">
+                <Input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={
+                    activeMode === "tunarungu" 
+                      ? "Cari bahasa isyarat..." 
+                      : activeMode === "tunanetra"
+                      ? "Tanyakan sesuatu..."
+                      : "Mau belajar apa?"
+                  }
+                  onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+                  className="flex-1 bg-background/50"
+                />
+                <Button 
+                  size="icon" 
+                  onClick={sendMessage}
+                  disabled={isLoading || !input.trim()}
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+            </>
+          )}
         </div>
+        
         <button
           onClick={() => setIsOpen(!isOpen)}
           className="glass-effect rounded-r-lg px-2 py-8 hover:bg-primary/20 transition-colors"

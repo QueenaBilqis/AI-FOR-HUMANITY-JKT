@@ -1,0 +1,4 @@
+project_id = "qupfpmxsrvqervylwrov"
+
+[functions.accessibility-ai]
+verify_jwt = false
