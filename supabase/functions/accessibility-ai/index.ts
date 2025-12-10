@@ -11,7 +11,7 @@ serve(async (req) => {
   }
 
   try {
-    const { mode, message, action } = await req.json();
+    const { mode, message, action, content: requestContent } = await req.json();
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     
     if (!LOVABLE_API_KEY) {
@@ -19,7 +19,7 @@ serve(async (req) => {
     }
 
     let systemPrompt = "";
-    let userPrompt = message || "";
+    let userPrompt = message || requestContent || "";
 
     // Different system prompts based on accessibility mode
     switch (mode) {
@@ -70,6 +70,20 @@ Prinsip penyampaian:
 - Buat konten gamified dan engaging
 
 Selalu gunakan bahasa Indonesia yang fun dan energik!`;
+        break;
+
+      case "bedtime-story":
+        systemPrompt = `Kamu adalah pendongeng cerita tidur untuk anak-anak usia 8-12 tahun. Tugasmu adalah:
+1. Membuat cerita tidur pendek yang menyenangkan dan menenangkan
+2. Cerita harus positif, tidak menyeramkan, dan membantu anak merasa tenang
+3. Gunakan karakter binatang lucu atau anak-anak yang baik hati
+4. Akhiri cerita dengan pesan positif dan suasana damai
+
+Aturan:
+- Maksimal 150 kata
+- Gunakan bahasa Indonesia yang sederhana
+- Tambahkan 1-2 emoji di akhir cerita
+- Fokus pada tema kebaikan, persahabatan, atau keindahan alam`;
         break;
 
       default:

@@ -10,7 +10,7 @@ const Navbar = () => {
   const navLinks = [
     { path: "/", label: "Beranda" },
     { path: "/belajar", label: "Belajar Gratis" },
-    { path: "/literasi-digital", label: "Literasi Digital" },
+    { path: "/literasi-digital", label: "Pengenalan Emosi" },
   ];
 
   return (
