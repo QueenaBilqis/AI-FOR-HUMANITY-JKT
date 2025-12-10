@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { Hand, Volume2, Focus, ChevronLeft, ChevronRight, Send, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Hand, Volume2, Focus, ChevronLeft, ChevronRight, Send, Loader2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useTextToSpeech } from "@/hooks/useTextToSpeech";
 
 interface AccessibilityPanelProps {
   onModeChange?: (mode: string | null) => void;
@@ -22,20 +23,38 @@ const AccessibilityPanel = ({ onModeChange }: AccessibilityPanelProps) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const { speak, stop, isSpeaking } = useTextToSpeech();
+
+  // Auto-read messages for tunanetra mode
+  useEffect(() => {
+    if (activeMode === "tunanetra" && messages.length > 0) {
+      const lastMessage = messages[messages.length - 1];
+      if (lastMessage.role === "assistant") {
+        speak(lastMessage.content);
+      }
+    }
+  }, [messages, activeMode, speak]);
 
   const handleModeSelect = (mode: string) => {
     const newMode = activeMode === mode ? null : mode;
     setActiveMode(newMode);
     onModeChange?.(newMode);
     setMessages([]);
+    stop(); // Stop any ongoing speech
     
     if (newMode) {
       const welcomeMessages: Record<string, string> = {
         tunarungu: "Selamat datang di Mode Tunarungu! 👋\n\nSaya bisa membantu kamu:\n• Mencari bahasa isyarat untuk kata tertentu\n• Menjelaskan gerakan tangan dengan detail\n\nCoba ketik kata yang ingin kamu pelajari bahasa isyaratnya!",
-        tunanetra: "Selamat datang di Mode Tunanetra! 🔊\n\nSaya akan membantu dengan:\n• Narasi audio yang jelas\n• Penjelasan deskriptif tanpa visual\n\nTanyakan apa saja dan saya akan menjelaskan dengan detail!",
+        tunanetra: "Selamat datang di Mode Tunanetra! Saya akan membacakan semua konten untuk kamu. Saya akan membantu dengan narasi audio yang jelas dan penjelasan deskriptif tanpa visual. Tanyakan apa saja dan saya akan menjelaskan dengan detail!",
         adhd: "Hai! Selamat datang di Mode ADHD! 🚀\n\nDi sini kamu akan dapat:\n• Pembelajaran singkat & interaktif\n• Mini quiz yang seru\n• Tips fokus yang praktis\n\nMau belajar apa hari ini? Ketik topiknya!"
       };
-      setMessages([{ role: "assistant", content: welcomeMessages[newMode] }]);
+      const welcomeMsg = welcomeMessages[newMode];
+      setMessages([{ role: "assistant", content: welcomeMsg }]);
+      
+      // Auto-speak welcome message for tunanetra
+      if (newMode === "tunanetra") {
+        setTimeout(() => speak(welcomeMsg), 500);
+      }
     }
   };
 
@@ -132,6 +151,19 @@ const AccessibilityPanel = ({ onModeChange }: AccessibilityPanelProps) => {
 
           {activeMode && (
             <>
+              {/* TTS Controls for Tunanetra */}
+              {activeMode === "tunanetra" && (
+                <div className="flex items-center gap-2 mb-3 p-2 rounded-lg bg-accent/10">
+                  <Volume2 className="h-4 w-4 text-accent" />
+                  <span className="text-xs text-muted-foreground flex-1">Text-to-Speech Aktif</span>
+                  {isSpeaking && (
+                    <Button size="sm" variant="ghost" onClick={stop} className="h-6 px-2">
+                      <VolumeX className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+              )}
+
               <ScrollArea className="flex-1 pr-2 mb-3 min-h-[200px] max-h-[300px]">
                 <div className="space-y-3">
                   {messages.map((msg, idx) => (
@@ -144,6 +176,16 @@ const AccessibilityPanel = ({ onModeChange }: AccessibilityPanelProps) => {
                       }`}
                     >
                       {msg.content}
+                      {activeMode === "tunanetra" && msg.role === "assistant" && (
+                        <Button 
+                          size="sm" 
+                          variant="ghost" 
+                          onClick={() => speak(msg.content)}
+                          className="mt-2 h-6 text-xs"
+                        >
+                          <Volume2 className="h-3 w-3 mr-1" /> Baca Ulang
+                        </Button>
+                      )}
                     </div>
                   ))}
                   {isLoading && (
